@@ -71,6 +71,7 @@ models: dict[str, LinearModel] = {}
 
 
 def fit_linear_model(request: TrainingRequest) -> LinearModel:
+    """Fit a one-feature least-squares model: y = slope*x + intercept."""
     mean_x = math.fsum(request.x) / len(request.x)
     mean_y = math.fsum(request.y) / len(request.y)
     variance = math.fsum((value - mean_x) ** 2 for value in request.x)

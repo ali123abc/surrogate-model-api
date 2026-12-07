@@ -21,6 +21,11 @@ router = APIRouter()
     response_model=TrainingRunResponse,
     status_code=status.HTTP_202_ACCEPTED,
     tags=["training"],
+    summary="Submit a training run",
+    description=(
+        "Schedules training in the API process and returns a run ID. "
+        "Poll GET /training-runs/{run_id} to check its status."
+    ),
 )
 def create_training_run(
     request: TrainingRequest,
@@ -48,6 +53,8 @@ def create_training_run(
     "/training-runs/{run_id}",
     response_model=TrainingRunResponse,
     tags=["training"],
+    summary="Get training run status",
+    description="Returns the current run status, or 404 if the run ID is unknown.",
 )
 def get_training_run(run_id: str) -> TrainingRun:
     run = training_runs.get(run_id)
