@@ -25,6 +25,19 @@ uv run uvicorn surrogate_model_api.main:app --reload
 
 The interactive API documentation is available at <http://127.0.0.1:8000/docs>.
 
+## Run with Docker
+
+Build the image and start the container from the repository root:
+
+```powershell
+docker build -t surrogate-model-api .
+docker run --rm --name surrogate-model-api -p 8000:8000 surrogate-model-api
+```
+
+The container runs as a non-root user and has a Docker health check that calls
+`/health`. Open <http://127.0.0.1:8000/docs> to try the API. Stop it with
+Ctrl+C.
+
 ## Endpoints
 
 `GET /health` returns `{"status":"ok"}` when the API process is serving requests.
@@ -97,4 +110,4 @@ uv run pytest
 
 ## Next steps
 
-Persistent storage and containerization are the next planned features.
+Persistent storage and a durable job queue are the next planned features.
