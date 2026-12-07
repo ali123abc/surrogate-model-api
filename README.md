@@ -95,12 +95,37 @@ Invoke-RestMethod `
   -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)/evaluations"
 ```
 
-Training currently fits a deterministic one-dimensional linear model.
-Training-run records, model parameters, and evaluation history are held in
-process memory, and work is scheduled with FastAPI background tasks. This is
-suitable for a local prototype, not durable or multi-instance production use:
-restarting the service loses state, and production work should use persistent
-storage and a durable job queue.
+## Design decisions and trade-offs
+
+- **Training in the background:** The API returns a run ID without waiting for
+  training to finish. FastAPI runs the training task in the API process, which
+  keeps this prototype simple. If that process stops, a running task can be
+  interrupted and will not resume automatically. A production service should
+  save job status and use a queue that keeps work through restarts, with
+  separate workers to run jobs and retry failures.
+- **Where data is stored:** Run details, model parameters, and evaluation
+  results live in the API process's memory, not in persistent storage. This
+  avoids extra setup, but restarting the service clears the data, and separate
+  API instances would not share it. A production service should save records in
+  a database and use object storage (file storage for larger items) for datasets
+  or saved model files.
+- **Model choice:** Training fits a simple linear model with one input. It is
+  deterministic, so the same model and inputs produce the same predictions.
+  Keeping it small makes the service easier to explain, but it is not meant to
+  solve complex modelling problems. To reproduce real experiments, also save
+  which model version, training data, and settings were used.
+- **Inference:** For this fast calculation, the API returns predictions in the
+  same response rather than creating a separate inference run. This keeps the
+  workflow simple, but there is no inference run ID or status to check. If
+  predictions took a long time or used large datasets, the API could return a
+  run ID and process them in the background, like training.
+- **Health checks and logs:** `/health` checks that the API can respond. There
+  are no databases or other services to check yet. If those are added, a
+  separate readiness check can report whether the API is ready to handle
+  requests. The API writes JSON request logs with request IDs to standard
+  output. A deployed service would collect those logs centrally and add
+  metrics (such as request counts and response times) and tracing (following a
+  request across services).
 
 ## Tests
 
@@ -108,6 +133,11 @@ storage and a durable job queue.
 uv run pytest
 ```
 
-## Next steps
+## Production follow-ups
 
-Persistent storage and a durable job queue are the next planned features.
+The first production steps would be saving data outside the API process and
+running training jobs through a queue that can recover work after a restart.
+Model monitoring (often called MLOps), infrastructure as code (automated
+deployment configuration), and running multiple service instances are outside
+this prototype's scope. They should be designed when the expected workload and
+operational needs are clearer.
