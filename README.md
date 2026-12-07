@@ -39,7 +39,28 @@ $run = Invoke-RestMethod -Method Post `
   -Uri http://127.0.0.1:8000/training-runs `
   -ContentType "application/json" `
   -Body '{"x":[1,2,3],"y":[3,5,7]}'
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/training-runs/$($run.run_id)"
+for ($attempt = 0; $attempt -lt 50; $attempt++) {
+  $runStatus = Invoke-RestMethod `
+    -Uri "http://127.0.0.1:8000/training-runs/$($run.run_id)"
+  if ($runStatus.status -ne "queued" -and $runStatus.status -ne "running") {
+    break
+  }
+  Start-Sleep -Milliseconds 100
+}
+if ($runStatus.status -ne "completed") {
+  throw "Training did not complete: $($runStatus.status)"
+}
+$runStatus
+```
+
+`POST /models/{model_id}/predictions` returns predictions for a completed
+model:
+
+```powershell
+Invoke-RestMethod -Method Post `
+  -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)/predictions" `
+  -ContentType "application/json" `
+  -Body '{"x":[4,5]}'
 ```
 
 Training currently fits a deterministic one-dimensional linear model. Run
@@ -56,5 +77,5 @@ uv run pytest
 
 ## Next steps
 
-Model evaluation, reproducible inference, and containerization are the next
-planned features.
+Model evaluation, persistent storage, and containerization are the next planned
+features.

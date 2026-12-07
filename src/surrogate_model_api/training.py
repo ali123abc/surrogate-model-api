@@ -50,8 +50,19 @@ class LinearModel:
     slope: float
     intercept: float
 
+    def predict(self, values: list[float]) -> list[float]:
+        """Return predictions for the model's single input feature."""
+        predictions = [self.slope * value + self.intercept for value in values]
+        if not all(math.isfinite(prediction) for prediction in predictions):
+            raise ModelInferenceError("Input values produce non-finite predictions")
+        return predictions
+
 
 class ModelTrainingError(Exception):
+    pass
+
+
+class ModelInferenceError(Exception):
     pass
 
 
