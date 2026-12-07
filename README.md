@@ -28,8 +28,10 @@ The interactive API documentation is available at <http://127.0.0.1:8000/docs>.
 ## Endpoints
 
 `GET /health` returns `{"status":"ok"}` when the API process is serving requests.
-It is a basic liveness check; dependency readiness checks will be added when the
-service has external dependencies.
+This is a liveness check only; it does not check dependencies. A readiness check
+will be added if the service gains external dependencies. API requests are
+logged as JSON to standard output with a request ID, status code, and duration.
+The response includes the same ID in its `X-Request-ID` header.
 
 ### Submit and monitor training
 

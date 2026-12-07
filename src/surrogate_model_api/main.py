@@ -1,9 +1,13 @@
 import logging
+import logging
+import time
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, status
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 from surrogate_model_api.evaluation import (
     EvaluationCalculationError,
@@ -13,6 +17,7 @@ from surrogate_model_api.evaluation import (
     create_evaluation_record,
     evaluations_by_model,
 )
+from surrogate_model_api.logging_config import configure_logging
 from surrogate_model_api.training import (
     LinearModel,
     ModelInferenceError,
@@ -24,6 +29,7 @@ from surrogate_model_api.training import (
     training_runs,
 )
 
+configure_logging()
 logger = logging.getLogger(__name__)
 
 
@@ -48,9 +54,49 @@ app = FastAPI(
 )
 
 
-@app.get("/health", tags=["health"])
+@app.get(
+    "/health",
+    tags=["health"],
+    summary="Check API liveness",
+    description="Confirms that the API process can handle a request.",
+)
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.middleware("http")
+async def log_http_request(
+    request: Request,
+    call_next: RequestResponseEndpoint,
+) -> Response:
+    request_id = str(uuid4())
+    request.state.request_id = request_id
+    started_at = time.perf_counter()
+    response: Response | None = None
+
+    try:
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        status_code = response.status_code if response is not None else 500
+        log = (
+            logger.error
+            if status_code >= 500
+            else logger.warning
+            if status_code >= 400
+            else logger.info
+        )
+        log(
+            "HTTP request completed",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": status_code,
+                "duration_ms": round((time.perf_counter() - started_at) * 1000, 2),
+            },
+        )
 
 
 @app.post(
@@ -62,6 +108,7 @@ def health_check() -> dict[str, str]:
 def create_training_run(
     request: TrainingRequest,
     background_tasks: BackgroundTasks,
+    http_request: Request,
 ) -> TrainingRun:
     run_id = str(uuid4())
     now = datetime.now(timezone.utc)
@@ -73,6 +120,10 @@ def create_training_run(
     )
     training_runs[run_id] = run
     background_tasks.add_task(execute_training, run_id, request)
+    logger.info(
+        "Training run queued",
+        extra={"run_id": run_id, "request_id": http_request.state.request_id},
+    )
     return run
 
 
@@ -136,6 +187,7 @@ def create_predictions(model_id: str, request: InferenceRequest) -> InferenceRes
 def create_model_evaluation(
     model_id: str,
     request: EvaluationRequest,
+    http_request: Request,
 ) -> EvaluationRecord:
     model = get_ready_model(model_id)
     try:
@@ -154,6 +206,7 @@ def create_model_evaluation(
         extra={
             "model_id": model_id,
             "evaluation_id": evaluation.evaluation_id,
+            "request_id": http_request.state.request_id,
             "mae": metrics.mae,
             "rmse": metrics.rmse,
         },
