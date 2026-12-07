@@ -31,30 +31,32 @@ The interactive API documentation is available at <http://127.0.0.1:8000/docs>.
 It is a basic liveness check; dependency readiness checks will be added when the
 service has external dependencies.
 
-`POST /training-runs` accepts `x` and `y` arrays and returns a run ID with HTTP
-202. `GET /training-runs/{run_id}` reports its lifecycle status. For example:
+### Submit and monitor training
+
+`POST /training-runs` accepts paired `x` and `y` values and returns a run ID
+with HTTP 202. Submit a run:
 
 ```powershell
 $run = Invoke-RestMethod -Method Post `
-  -Uri http://127.0.0.1:8000/training-runs `
+  -Uri "http://127.0.0.1:8000/training-runs" `
   -ContentType "application/json" `
   -Body '{"x":[1,2,3],"y":[3,5,7]}'
-for ($attempt = 0; $attempt -lt 50; $attempt++) {
-  $runStatus = Invoke-RestMethod `
-    -Uri "http://127.0.0.1:8000/training-runs/$($run.run_id)"
-  if ($runStatus.status -ne "queued" -and $runStatus.status -ne "running") {
-    break
-  }
-  Start-Sleep -Milliseconds 100
-}
-if ($runStatus.status -ne "completed") {
-  throw "Training did not complete: $($runStatus.status)"
-}
+```
+
+Then check the run status:
+
+```powershell
+$runStatus = Invoke-RestMethod `
+  -Uri "http://127.0.0.1:8000/training-runs/$($run.run_id)"
 $runStatus
 ```
 
-`POST /models/{model_id}/predictions` returns predictions for a completed
-model:
+Training is asynchronous, so repeat the status request if it is still `queued`
+or `running`. Use the returned `model_id` once the status is `completed`.
+
+### Run inference
+
+`POST /models/{model_id}/predictions` returns predictions for a completed model:
 
 ```powershell
 Invoke-RestMethod -Method Post `
@@ -63,8 +65,10 @@ Invoke-RestMethod -Method Post `
   -Body '{"x":[4,5]}'
 ```
 
-Evaluate the model by sending input values and their known target values. The
-service returns MAE and RMSE; previous evaluations can be listed for that model:
+### Evaluate a model
+
+Send input values and their known target values. The service returns MAE and
+RMSE; previous evaluations can be listed for that model:
 
 ```powershell
 $evaluation = Invoke-RestMethod -Method Post `
