@@ -42,7 +42,7 @@ def test_predictions_reject_unknown_model() -> None:
 
 
 def test_predictions_reject_model_that_is_not_ready() -> None:
-    with patch("surrogate_model_api.main.execute_training"):
+    with patch("surrogate_model_api.routers.training.execute_training"):
         response = client.post(
             "/training-runs",
             json={"x": [1, 2, 3], "y": [3, 5, 7]},
