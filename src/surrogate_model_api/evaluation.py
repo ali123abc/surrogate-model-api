@@ -1,5 +1,5 @@
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Self
 from uuid import uuid4
 
@@ -68,7 +68,7 @@ def create_evaluation_record(
     return EvaluationRecord(
         evaluation_id=str(uuid4()),
         model_id=model_id,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
         metrics=metrics,
     )
 

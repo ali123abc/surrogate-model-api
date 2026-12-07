@@ -1,7 +1,7 @@
 import json
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 LOG_CONTEXT_FIELDS = (
     "request_id",
@@ -23,7 +23,7 @@ class JsonLogFormatter(logging.Formatter):
         log_entry = {
             "timestamp": datetime.fromtimestamp(
                 record.created,
-                tz=timezone.utc,
+                tz=UTC,
             ).isoformat(),
             "level": record.levelname,
             "logger": record.name,

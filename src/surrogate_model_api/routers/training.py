@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
@@ -28,7 +28,7 @@ def create_training_run(
     http_request: Request,
 ) -> TrainingRun:
     run_id = str(uuid4())
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     run = TrainingRun(
         run_id=run_id,
         status="queued",

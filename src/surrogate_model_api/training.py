@@ -1,7 +1,7 @@
 import logging
 import math
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -89,7 +89,7 @@ def fit_linear_model(request: TrainingRequest) -> LinearModel:
 def execute_training(run_id: str, request: TrainingRequest) -> None:
     run = training_runs[run_id]
     run.status = "running"
-    run.updated_at = datetime.now(timezone.utc)
+    run.updated_at = datetime.now(UTC)
 
     try:
         model = fit_linear_model(request)
@@ -100,12 +100,12 @@ def execute_training(run_id: str, request: TrainingRequest) -> None:
             if isinstance(error, ModelTrainingError)
             else "Training data caused a numeric overflow"
         )
-        run.updated_at = datetime.now(timezone.utc)
+        run.updated_at = datetime.now(UTC)
         logger.error("Training run failed", extra={"run_id": run_id, "error": run.error})
         return
 
     models[run_id] = model
     run.status = "completed"
     run.model_id = run_id
-    run.updated_at = datetime.now(timezone.utc)
+    run.updated_at = datetime.now(UTC)
     logger.info("Training run completed", extra={"run_id": run_id})
