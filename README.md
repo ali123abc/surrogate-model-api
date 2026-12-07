@@ -140,4 +140,6 @@ running training jobs through a queue that can recover work after a restart.
 Model monitoring (often called MLOps), infrastructure as code (automated
 deployment configuration), and running multiple service instances are outside
 this prototype's scope. They should be designed when the expected workload and
-operational needs are clearer.
+operational needs are clearer. The proposed AWS deployment approach is in the
+[IaC spike](docs/iac-deployment.md); it is a design note, not deployed
+infrastructure.
