@@ -63,11 +63,25 @@ Invoke-RestMethod -Method Post `
   -Body '{"x":[4,5]}'
 ```
 
-Training currently fits a deterministic one-dimensional linear model. Run
-records and model parameters are held in process memory, and work is scheduled
-with FastAPI background tasks. This is suitable for a local prototype, not
-durable or multi-instance production use: restarting the service loses state,
-and production work should use persistent storage and a durable job queue.
+Evaluate the model by sending input values and their known target values. The
+service returns MAE and RMSE; previous evaluations can be listed for that model:
+
+```powershell
+$evaluation = Invoke-RestMethod -Method Post `
+  -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)/evaluations" `
+  -ContentType "application/json" `
+  -Body '{"x":[4,5],"y":[10,10]}'
+$evaluation
+Invoke-RestMethod `
+  -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)/evaluations"
+```
+
+Training currently fits a deterministic one-dimensional linear model.
+Training-run records, model parameters, and evaluation history are held in
+process memory, and work is scheduled with FastAPI background tasks. This is
+suitable for a local prototype, not durable or multi-instance production use:
+restarting the service loses state, and production work should use persistent
+storage and a durable job queue.
 
 ## Tests
 
@@ -77,5 +91,4 @@ uv run pytest
 
 ## Next steps
 
-Model evaluation, persistent storage, and containerization are the next planned
-features.
+Persistent storage and containerization are the next planned features.
