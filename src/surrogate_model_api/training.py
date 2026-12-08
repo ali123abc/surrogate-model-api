@@ -122,9 +122,7 @@ def execute_training(run_id: str, request: TrainingRequest, store: Store) -> Non
             run_id=run_id,
             algorithm=MODEL_ALGORITHM,
             parameters=model,
-            training_data_sha256=fingerprint_json(
-                {"x": request.x, "y": request.y}
-            ),
+            training_data_sha256=fingerprint_json({"x": request.x, "y": request.y}),
             training_sample_count=len(request.x),
             package_version=version("surrogate-model-api"),
             created_at=datetime.now(UTC),
@@ -139,7 +137,9 @@ def execute_training(run_id: str, request: TrainingRequest, store: Store) -> Non
         )
         run.updated_at = datetime.now(UTC)
         store.update_training_run(run)
-        logger.error("Training run failed", extra={"run_id": run_id, "error": run.error})
+        logger.error(
+            "Training run failed", extra={"run_id": run_id, "error": run.error}
+        )
         return
     except Exception:
         run.status = "failed"

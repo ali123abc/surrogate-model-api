@@ -33,9 +33,7 @@ def test_predictions_are_deterministic_for_same_inputs(client: TestClient) -> No
     assert first_run["predictions_sha256"] == second_run["predictions_sha256"]
     assert first_run["inference_run_id"] != second_run["inference_run_id"]
 
-    history_response = client.get(
-        f"/inference-runs/{first_run['inference_run_id']}"
-    )
+    history_response = client.get(f"/inference-runs/{first_run['inference_run_id']}")
 
     assert history_response.status_code == 200
     assert history_response.json() == first_run

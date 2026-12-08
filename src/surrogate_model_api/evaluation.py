@@ -74,9 +74,7 @@ def create_evaluation_record(
         evaluation_id=str(uuid4()),
         model_id=model_id,
         created_at=datetime.now(UTC),
-        evaluation_data_sha256=fingerprint_json(
-            {"x": request.x, "y": request.y}
-        ),
+        evaluation_data_sha256=fingerprint_json({"x": request.x, "y": request.y}),
         sample_count=len(request.x),
         metrics=metrics,
     )
