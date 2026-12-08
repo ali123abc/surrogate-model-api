@@ -112,6 +112,19 @@ def execute_training(run_id: str, request: TrainingRequest) -> None:
 
     try:
         model = fit_linear_model(request)
+        model_id = str(uuid4())
+        model_record = ModelRecord(
+            model_id=model_id,
+            run_id=run_id,
+            algorithm=MODEL_ALGORITHM,
+            parameters=model,
+            training_data_sha256=fingerprint_json(
+                {"x": request.x, "y": request.y}
+            ),
+            training_sample_count=len(request.x),
+            package_version=version("surrogate-model-api"),
+            created_at=datetime.now(UTC),
+        )
     except (ModelTrainingError, ArithmeticError) as error:
         run.status = "failed"
         run.error = (
@@ -122,20 +135,13 @@ def execute_training(run_id: str, request: TrainingRequest) -> None:
         run.updated_at = datetime.now(UTC)
         logger.error("Training run failed", extra={"run_id": run_id, "error": run.error})
         return
+    except Exception:
+        run.status = "failed"
+        run.error = "Training failed due to an unexpected error"
+        run.updated_at = datetime.now(UTC)
+        logger.exception("Training run failed unexpectedly", extra={"run_id": run_id})
+        return
 
-    model_id = str(uuid4())
-    model_record = ModelRecord(
-        model_id=model_id,
-        run_id=run_id,
-        algorithm=MODEL_ALGORITHM,
-        parameters=model,
-        training_data_sha256=fingerprint_json(
-            {"x": request.x, "y": request.y}
-        ),
-        training_sample_count=len(request.x),
-        package_version=version("surrogate-model-api"),
-        created_at=datetime.now(UTC),
-    )
     models[model_id] = model_record
     run.status = "completed"
     run.model_id = model_id

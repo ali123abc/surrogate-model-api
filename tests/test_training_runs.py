@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -61,6 +63,27 @@ def test_training_run_rejects_mismatched_data() -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_unexpected_training_error_marks_run_failed() -> None:
+    with patch(
+        "surrogate_model_api.training.fit_linear_model",
+        side_effect=RuntimeError("unexpected failure"),
+    ):
+        response = client.post(
+            "/training-runs",
+            json={"x": [1, 2, 3], "y": [3, 5, 7]},
+        )
+
+    run_id = response.json()["run_id"]
+    status_response = client.get(f"/training-runs/{run_id}")
+
+    assert response.status_code == 202
+    assert status_response.status_code == 200
+    assert status_response.json()["status"] == "failed"
+    assert status_response.json()["error"] == (
+        "Training failed due to an unexpected error"
+    )
 
 
 def test_unknown_training_run_returns_not_found() -> None:
