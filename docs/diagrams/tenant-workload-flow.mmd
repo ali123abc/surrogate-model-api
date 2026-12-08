@@ -1,0 +1,17 @@
+%%{init: {"theme":"base","themeVariables":{"background":"#ffffff","primaryColor":"#eff6ff","primaryTextColor":"#172033","primaryBorderColor":"#475569","lineColor":"#475569","secondaryColor":"#ecfdf5","tertiaryColor":"#fff7ed"}}}%%
+flowchart TD
+    Tenant["Authenticated tenant"] -->|request upload URL| API["API"]
+    API -->|verify identity and tenant quota| Check{"Within quota?"}
+    Check -->|no| Reject["Reject or defer request"]
+    Check -->|yes| URL["Issue scoped, short-lived S3 URL"]
+    URL --> Tenant
+    Tenant -->|upload large dataset| S3[("Private S3 object")]
+    Tenant -->|submit run with object reference| API
+    API -->|validate object ownership and quota| Verify["Validate object and quota"]
+    Verify -->|create run record| RDS[("RDS PostgreSQL")]
+    Verify -->|enqueue tenant and object reference| SQS["Amazon SQS"]
+    SQS --> Worker["Worker pool"]
+    Worker -->|fetch dataset| S3
+    Worker -->|write status and model metadata| RDS
+    SQS -->|backlog and oldest-job age| Scale["Bounded worker scaling"]
+    Scale --> Worker
