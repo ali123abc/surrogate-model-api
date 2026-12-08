@@ -6,11 +6,12 @@ I would use the AWS CDK in TypeScript because I have recent experience with it
 and it makes infrastructure changes repeatable. My first deployment would be
 an internal development service:
 
-```text
-VPN/private network -> private ingress -> ECS Fargate API
-                                      -> RDS PostgreSQL
-                                      -> SQS -> ECS Fargate worker -> S3
-```
+![Proposed internal AWS architecture](./diagrams/iac-architecture.svg)
+
+[Editable Mermaid source](./diagrams/iac-architecture.mmd)
+
+The VPC boundary is shown at a high level; subnet placement and private
+connectivity to AWS-managed services still need design decisions.
 
 - **ECS Fargate:** Run the API and a separate worker without managing EC2
   hosts. Fargate suits potentially long-running training jobs.
@@ -22,9 +23,21 @@ VPN/private network -> private ingress -> ECS Fargate API
 - **CloudWatch and X-Ray:** Use CloudWatch for logs and metrics, and X-Ray for
   request traces across services.
 - **Security:** Keep the service internal, use scoped IAM task roles, and store
-  secrets in SSM Parameter Store. 
+  secrets in SSM Parameter Store.
 - **Deployment:** The current CI builds an image but does not publish or
   deploy it. I would initially publish to ECR and deploy manually.
+
+## Training job flow
+
+![Proposed training job flow](./diagrams/training-job-flow.svg)
+
+[Editable Mermaid source](./diagrams/training-job-flow.mmd)
+
+The job message could contain a small dataset or an S3 reference for larger
+inputs; that choice depends on expected payload sizes and security requirements.
+Writing a queued run to RDS and publishing its message to SQS are separate
+operations, so the failure case between them needs a deliberate solution, such
+as an outbox or reconciliation process.
 
 ## Questions I would explore
 

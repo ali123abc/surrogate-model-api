@@ -1,0 +1,13 @@
+%%{init: {"theme":"base","themeVariables":{"background":"#ffffff","primaryColor":"#eff6ff","primaryTextColor":"#172033","primaryBorderColor":"#475569","lineColor":"#475569","secondaryColor":"#ecfdf5","tertiaryColor":"#fff7ed"}}}%%
+flowchart LR
+    Caller["Client submits training request"] --> API["Fargate API"]
+    API -->|create queued run| RDS[("RDS run state")]
+    API -->|publish job message| SQS["Amazon SQS"]
+    SQS -->|deliver job| Worker["Fargate worker"]
+    Worker -->|mark running and terminal status| RDS
+    Worker -->|read dataset or write model artifact| S3[("S3 datasets and artifacts")]
+    Worker -->|ack after durable writes| SQS
+    Worker -. failure or timeout; retry .-> SQS
+    SQS -->|after configured retries| DLQ["Dead-letter queue"]
+
+    Payload["Job contains small data or an S3 reference"] -.-> SQS

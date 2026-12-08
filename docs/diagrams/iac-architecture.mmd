@@ -1,0 +1,32 @@
+%%{init: {"theme":"base","themeVariables":{"background":"#ffffff","primaryColor":"#eff6ff","primaryTextColor":"#172033","primaryBorderColor":"#475569","lineColor":"#475569","secondaryColor":"#ecfdf5","tertiaryColor":"#fff7ed"}}}%%
+flowchart LR
+    User["Internal caller"] --> VPN["VPN or private network"]
+    CI["CI pipeline"]
+
+    subgraph AWS["AWS account"]
+        SQS["Amazon SQS"]
+        S3[("S3 datasets and model artifacts")]
+        CW["CloudWatch logs and metrics"]
+        XR["AWS X-Ray"]
+        SSM["SSM Parameter Store"]
+        ECR["Amazon ECR"]
+
+        subgraph VPC["Private VPC"]
+            Ingress["Private ingress"] --> API["ECS Fargate API"]
+            API --> RDS[("RDS PostgreSQL")]
+            Worker["ECS Fargate worker"]
+            Worker --> RDS
+        end
+        API --> SQS["Amazon SQS"]
+        Worker --> S3[("S3 datasets and model artifacts")]
+        API --> CW["CloudWatch logs and metrics"]
+        Worker --> CW
+        API -. traces .-> XR["AWS X-Ray"]
+        Worker -. traces .-> XR
+        API -. secrets via task role .-> SSM["SSM Parameter Store"]
+        Worker -. secrets via task role .-> SSM
+        ECR -. manual deployment initially .-> API
+        ECR -. manual deployment initially .-> Worker
+    end
+    VPN --> Ingress
+    CI --> ECR
