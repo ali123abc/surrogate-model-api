@@ -68,22 +68,40 @@ $runStatus
 
 Training is asynchronous, so repeat the status request if it is still `queued`
 or `running`. Use the returned `model_id` once the status is `completed`.
+The model has its own ID, distinct from the training run ID. Inspect its
+parameters and training provenance (including the package version and training
+data fingerprint) with:
+
+```powershell
+Invoke-RestMethod `
+  -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)"
+```
 
 ### Run inference
 
-`POST /models/{model_id}/predictions` returns predictions for a completed model:
+`POST /models/{model_id}/predictions` returns predictions and an inference run
+ID. The run records its inputs and their hash, the predictions and their hash,
+and the model ID. Retrieve that record later with
+`GET /inference-runs/{inference_run_id}`. The record includes the submitted
+input values, so use sample data only with this unauthenticated prototype.
+Records are held in memory and are lost when the service restarts.
 
 ```powershell
-Invoke-RestMethod -Method Post `
+$inference = Invoke-RestMethod -Method Post `
   -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)/predictions" `
   -ContentType "application/json" `
   -Body '{"x":[4,5]}'
+$inference
+
+Invoke-RestMethod `
+  -Uri "http://127.0.0.1:8000/inference-runs/$($inference.inference_run_id)"
 ```
 
 ### Evaluate a model
 
 Send input values and their known target values. The service returns MAE and
-RMSE; previous evaluations can be listed for that model:
+RMSE plus a fingerprint and sample count for the evaluation data; previous
+evaluations can be listed for that model:
 
 ```powershell
 $evaluation = Invoke-RestMethod -Method Post `
@@ -103,22 +121,32 @@ Invoke-RestMethod `
   interrupted and will not resume automatically. A production service should
   save job status and use a queue that keeps work through restarts, with
   separate workers to run jobs and retry failures.
-- **Where data is stored:** Run details, model parameters, and evaluation
-  results live in the API process's memory, not in persistent storage. This
-  avoids extra setup, but restarting the service clears the data, and separate
-  API instances would not share it. A production service should save records in
-  a database and use object storage (file storage for larger items) for datasets
-  or saved model files.
+- **Where data is stored:** Run details, model parameters, inference records,
+  and evaluation results live in the API process's memory, not in persistent
+  storage. This avoids extra setup, but restarting the service clears the data,
+  and separate API instances would not share it. A production service should
+  save records in a database and use object storage (file storage for larger
+  items) for datasets or saved model files, with appropriate access controls
+  and retention.
+- **Provenance:** Each trained model has a distinct ID and records its training
+  run, algorithm, parameters, training-data hash and sample count, package
+  version, and creation time. The package version identifies the release, not
+  the exact source commit. Evaluation records include a hash and sample count
+  for the evaluation data. Inference records include their input values,
+  predictions, hashes, model ID, and a retrievable inference-run ID. The hashes
+  let a caller verify data they already have; they do not recover the original
+  training or evaluation data. All these records remain in memory and are lost
+  on restart.
 - **Model choice:** Training fits a simple linear model with one input. It is
   deterministic, so the same model and inputs produce the same predictions.
   Keeping it small makes the service easier to explain, but it is not meant to
   solve complex modelling problems. To reproduce real experiments, also save
   which model version, training data, and settings were used.
 - **Inference:** For this fast calculation, the API returns predictions in the
-  same response rather than creating a separate inference run. This keeps the
-  workflow simple, but there is no inference run ID or status to check. If
-  predictions took a long time or used large datasets, the API could return a
-  run ID and process them in the background, like training.
+  same response as a recorded inference-run ID. This provides a record without
+  making this fast operation asynchronous. If predictions took a long time or
+  used large datasets, the API could return a run ID first and process them in
+  the background, like training.
 - **Health checks and logs:** `/health` checks that the API can respond. There
   are no databases or other services to check yet. If those are added, a
   separate readiness check can report whether the API is ready to handle

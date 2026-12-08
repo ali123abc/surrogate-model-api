@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from surrogate_model_api.provenance import fingerprint_json
+
 
 class EvaluationRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
@@ -30,6 +32,8 @@ class EvaluationRecord(BaseModel):
     evaluation_id: str
     model_id: str
     created_at: datetime
+    evaluation_data_sha256: str
+    sample_count: int
     metrics: EvaluationMetrics
 
 
@@ -63,12 +67,17 @@ def calculate_metrics(actual: list[float], predicted: list[float]) -> Evaluation
 
 def create_evaluation_record(
     model_id: str,
+    request: EvaluationRequest,
     metrics: EvaluationMetrics,
 ) -> EvaluationRecord:
     return EvaluationRecord(
         evaluation_id=str(uuid4()),
         model_id=model_id,
         created_at=datetime.now(UTC),
+        evaluation_data_sha256=fingerprint_json(
+            {"x": request.x, "y": request.y}
+        ),
+        sample_count=len(request.x),
         metrics=metrics,
     )
 

@@ -11,9 +11,14 @@ from surrogate_model_api.evaluation import (
     create_evaluation_record,
     evaluations_by_model,
 )
+from surrogate_model_api.inference import (
+    InferenceRunRecord,
+    create_inference_run,
+    inference_runs,
+)
 from surrogate_model_api.training import (
-    LinearModel,
     ModelInferenceError,
+    ModelRecord,
     models,
     training_runs,
 )
@@ -31,15 +36,10 @@ class InferenceRequest(BaseModel):
     )
 
 
-class InferenceResponse(BaseModel):
-    model_id: str
-    predictions: list[float]
-
-
-def get_ready_model(model_id: str) -> LinearModel:
-    model = models.get(model_id)
-    if model is not None:
-        return model
+def get_ready_model(model_id: str) -> ModelRecord:
+    model_record = models.get(model_id)
+    if model_record is not None:
+        return model_record
 
     run = training_runs.get(model_id)
     if run is None:
@@ -47,28 +47,64 @@ def get_ready_model(model_id: str) -> LinearModel:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Model not found",
         )
+    if run.status in ("queued", "running"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Model is not ready (training run status: {run.status})",
+        )
     raise HTTPException(
-        status_code=status.HTTP_409_CONFLICT,
-        detail=f"Model is not ready (training run status: {run.status})",
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Model not found; use the model ID returned by the training run",
     )
 
 
 @router.post(
     "/models/{model_id}/predictions",
-    response_model=InferenceResponse,
+    response_model=InferenceRunRecord,
     tags=["inference"],
-    summary="Predict with a trained model",
+    summary="Predict and record an inference run",
 )
-def create_predictions(model_id: str, request: InferenceRequest) -> InferenceResponse:
-    model = get_ready_model(model_id)
+def create_predictions(
+    model_id: str,
+    request: InferenceRequest,
+) -> InferenceRunRecord:
+    model_record = get_ready_model(model_id)
     try:
-        predictions = model.predict(request.x)
+        predictions = model_record.parameters.predict(request.x)
     except ModelInferenceError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(error),
         ) from error
-    return InferenceResponse(model_id=model_id, predictions=predictions)
+    inference_run = create_inference_run(model_id, request.x, predictions)
+    inference_runs[inference_run.inference_run_id] = inference_run
+    return inference_run
+
+
+@router.get(
+    "/inference-runs/{inference_run_id}",
+    response_model=InferenceRunRecord,
+    tags=["inference"],
+    summary="Get an inference run",
+)
+def get_inference_run(inference_run_id: str) -> InferenceRunRecord:
+    inference_run = inference_runs.get(inference_run_id)
+    if inference_run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Inference run not found",
+        )
+    return inference_run
+
+
+@router.get(
+    "/models/{model_id}",
+    response_model=ModelRecord,
+    tags=["models"],
+    summary="Get model metadata",
+)
+def get_model(model_id: str) -> ModelRecord:
+    return get_ready_model(model_id)
 
 
 @router.post(
@@ -83,9 +119,9 @@ def create_model_evaluation(
     request: EvaluationRequest,
     http_request: Request,
 ) -> EvaluationRecord:
-    model = get_ready_model(model_id)
+    model_record = get_ready_model(model_id)
     try:
-        predictions = model.predict(request.x)
+        predictions = model_record.parameters.predict(request.x)
         metrics = calculate_metrics(request.y, predictions)
     except (EvaluationCalculationError, ModelInferenceError) as error:
         raise HTTPException(
@@ -93,7 +129,7 @@ def create_model_evaluation(
             detail=str(error),
         ) from error
 
-    evaluation = create_evaluation_record(model_id, metrics)
+    evaluation = create_evaluation_record(model_id, request, metrics)
     evaluations_by_model.setdefault(model_id, []).append(evaluation)
     logger.info(
         "Model evaluation completed",

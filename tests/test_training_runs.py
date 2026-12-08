@@ -22,7 +22,36 @@ def test_training_run_can_be_submitted_and_retrieved() -> None:
     assert status_response.status_code == 200
     completed_run = status_response.json()
     assert completed_run["status"] == "completed"
-    assert completed_run["model_id"] == submitted_run["run_id"]
+    assert completed_run["model_id"] != submitted_run["run_id"]
+
+    model_response = client.get(f"/models/{completed_run['model_id']}")
+
+    assert model_response.status_code == 200
+    model = model_response.json()
+    assert model["run_id"] == submitted_run["run_id"]
+    assert model["algorithm"] == "linear-least-squares-v1"
+    assert model["parameters"] == {"slope": 2.0, "intercept": 1.0}
+    assert len(model["training_data_sha256"]) == 64
+    assert model["training_sample_count"] == 3
+    assert model["package_version"]
+
+
+def test_same_training_data_has_same_fingerprint() -> None:
+    model_ids = []
+    for _ in range(2):
+        response = client.post(
+            "/training-runs",
+            json={"x": [1, 2, 3], "y": [3, 5, 7]},
+        )
+        run_id = response.json()["run_id"]
+        status_response = client.get(f"/training-runs/{run_id}")
+        model_ids.append(status_response.json()["model_id"])
+
+    first_model = client.get(f"/models/{model_ids[0]}").json()
+    second_model = client.get(f"/models/{model_ids[1]}").json()
+
+    assert first_model["model_id"] != second_model["model_id"]
+    assert first_model["training_data_sha256"] == second_model["training_data_sha256"]
 
 
 def test_training_run_rejects_mismatched_data() -> None:

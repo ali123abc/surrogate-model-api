@@ -2,13 +2,18 @@ import logging
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from importlib.metadata import version
 from typing import Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from surrogate_model_api.provenance import fingerprint_json
 
 logger = logging.getLogger(__name__)
 
 RunStatus = Literal["queued", "running", "completed", "failed"]
+MODEL_ALGORITHM = "linear-least-squares-v1"
 
 
 class TrainingRequest(BaseModel):
@@ -58,6 +63,19 @@ class LinearModel:
         return predictions
 
 
+class ModelRecord(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    model_id: str
+    run_id: str
+    algorithm: str
+    parameters: LinearModel
+    training_data_sha256: str
+    training_sample_count: int
+    package_version: str
+    created_at: datetime
+
+
 class ModelTrainingError(Exception):
     pass
 
@@ -67,7 +85,7 @@ class ModelInferenceError(Exception):
 
 
 training_runs: dict[str, TrainingRun] = {}
-models: dict[str, LinearModel] = {}
+models: dict[str, ModelRecord] = {}
 
 
 def fit_linear_model(request: TrainingRequest) -> LinearModel:
@@ -105,8 +123,24 @@ def execute_training(run_id: str, request: TrainingRequest) -> None:
         logger.error("Training run failed", extra={"run_id": run_id, "error": run.error})
         return
 
-    models[run_id] = model
+    model_id = str(uuid4())
+    model_record = ModelRecord(
+        model_id=model_id,
+        run_id=run_id,
+        algorithm=MODEL_ALGORITHM,
+        parameters=model,
+        training_data_sha256=fingerprint_json(
+            {"x": request.x, "y": request.y}
+        ),
+        training_sample_count=len(request.x),
+        package_version=version("surrogate-model-api"),
+        created_at=datetime.now(UTC),
+    )
+    models[model_id] = model_record
     run.status = "completed"
-    run.model_id = run_id
+    run.model_id = model_id
     run.updated_at = datetime.now(UTC)
-    logger.info("Training run completed", extra={"run_id": run_id})
+    logger.info(
+        "Training run completed",
+        extra={"run_id": run_id, "model_id": model_id},
+    )

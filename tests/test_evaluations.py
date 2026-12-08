@@ -36,12 +36,23 @@ def test_evaluation_metrics_are_stored_and_retrievable() -> None:
     assert response.status_code == 201
     evaluation = response.json()
     assert evaluation["model_id"] == model_id
+    assert len(evaluation["evaluation_data_sha256"]) == 64
+    assert evaluation["sample_count"] == 2
     assert evaluation["metrics"] == {"mae": 1.0, "rmse": 1.0}
 
     history_response = client.get(f"/models/{model_id}/evaluations")
 
     assert history_response.status_code == 200
     assert history_response.json() == [evaluation]
+
+    changed_data_response = client.post(
+        f"/models/{model_id}/evaluations",
+        json={"x": [4, 5], "y": [10, 11]},
+    )
+    assert (
+        changed_data_response.json()["evaluation_data_sha256"]
+        != evaluation["evaluation_data_sha256"]
+    )
 
 
 def test_evaluation_rejects_mismatched_data() -> None:
