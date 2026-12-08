@@ -9,7 +9,7 @@ reproducibility and reliability.
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if it is
 not already available, then run these commands from the repository root:
 
-```powershell
+```bash
 uv sync --extra dev
 ```
 
@@ -19,7 +19,7 @@ required.
 
 Run the API locally:
 
-```powershell
+```bash
 uv run uvicorn surrogate_model_api.main:app --reload
 ```
 
@@ -29,7 +29,7 @@ The interactive API documentation is available at <http://127.0.0.1:8000/docs>.
 
 Build the image and start the container from the repository root:
 
-```powershell
+```bash
 docker build -t surrogate-model-api .
 docker run --rm --name surrogate-model-api -p 8000:8000 surrogate-model-api
 ```
@@ -55,19 +55,16 @@ header.
 `POST /training-runs` accepts paired `x` and `y` values and returns a run ID
 with HTTP 202. Submit a run:
 
-```powershell
-$run = Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/training-runs" `
-  -ContentType "application/json" `
-  -Body '{"x":[1,2,3],"y":[3,5,7]}'
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/training-runs" \
+  -H "Content-Type: application/json" \
+  -d '{"x":[1,2,3],"y":[3,5,7]}'
 ```
 
-Then check the run status:
+Copy the `run_id` from the response and check its status:
 
-```powershell
-$runStatus = Invoke-RestMethod `
-  -Uri "http://127.0.0.1:8000/training-runs/$($run.run_id)"
-$runStatus
+```bash
+curl -sS "http://127.0.0.1:8000/training-runs/<run_id>"
 ```
 
 Training is asynchronous, so repeat the status request if it is still `queued`
@@ -76,9 +73,8 @@ The model has its own ID, distinct from the training run ID. Inspect its
 parameters and training provenance (including the package version and training
 data fingerprint) with:
 
-```powershell
-Invoke-RestMethod `
-  -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)"
+```bash
+curl -sS "http://127.0.0.1:8000/models/<model_id>"
 ```
 
 ### Run inference
@@ -90,16 +86,16 @@ and the model ID. Retrieve that record later with
 input values, so use sample data only with this unauthenticated prototype.
 Records are held in memory and are lost when the service restarts.
 
-```powershell
-$inference = Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)/predictions" `
-  -ContentType "application/json" `
-  -Body '{"x":[4,5]}'
-$inference
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/models/<model_id>/predictions" \
+  -H "Content-Type: application/json" \
+  -d '{"x":[4,5]}'
 
-Invoke-RestMethod `
-  -Uri "http://127.0.0.1:8000/inference-runs/$($inference.inference_run_id)"
+curl -sS "http://127.0.0.1:8000/inference-runs/<inference_run_id>"
 ```
+
+Copy the `inference_run_id` from the prediction response to retrieve its
+record.
 
 ### Evaluate a model
 
@@ -107,14 +103,12 @@ Send input values and their known target values. The service returns MAE and
 RMSE plus a fingerprint and sample count for the evaluation data; previous
 evaluations can be listed for that model:
 
-```powershell
-$evaluation = Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)/evaluations" `
-  -ContentType "application/json" `
-  -Body '{"x":[4,5],"y":[10,10]}'
-$evaluation
-Invoke-RestMethod `
-  -Uri "http://127.0.0.1:8000/models/$($runStatus.model_id)/evaluations"
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/models/<model_id>/evaluations" \
+  -H "Content-Type: application/json" \
+  -d '{"x":[4,5],"y":[10,10]}'
+
+curl -sS "http://127.0.0.1:8000/models/<model_id>/evaluations"
 ```
 
 ## Design decisions and trade-offs
@@ -166,7 +160,7 @@ Invoke-RestMethod `
 
 ## Tests
 
-```powershell
+```bash
 uv run pytest
 ```
 
