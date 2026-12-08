@@ -132,6 +132,11 @@ Invoke-RestMethod `
   save records in a database and use object storage (file storage for larger
   items) for datasets or saved model files, with appropriate access controls
   and retention.
+- **Storage boundary:** Routes use a shared store interface rather than
+  accessing data dictionaries directly. The current in-memory implementation
+  keeps the prototype simple, and tests inject a fresh store for each test.
+  A database implementation could provide the same operations later; this
+  interface alone does not make the data persistent.
 - **Provenance:** Each trained model has a distinct ID and records its training
   run, algorithm, parameters, training-data hash and sample count, package
   version, and creation time. The package version identifies the release, not

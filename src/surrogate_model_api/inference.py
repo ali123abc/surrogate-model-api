@@ -18,9 +18,6 @@ class InferenceRunRecord(BaseModel):
     predictions_sha256: str
 
 
-inference_runs: dict[str, InferenceRunRecord] = {}
-
-
 def create_inference_run(
     model_id: str,
     inputs: list[float],

@@ -4,12 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from surrogate_model_api.evaluation import calculate_metrics
-from surrogate_model_api.main import app
-
-client = TestClient(app)
 
 
-def train_example_model() -> str:
+def train_example_model(client: TestClient) -> str:
     response = client.post(
         "/training-runs",
         json={"x": [1, 2, 3], "y": [3, 5, 7]},
@@ -27,8 +24,8 @@ def test_metrics_calculate_mean_absolute_and_root_mean_squared_error() -> None:
     assert metrics.rmse == pytest.approx(1)
 
 
-def test_evaluation_metrics_are_stored_and_retrievable() -> None:
-    model_id = train_example_model()
+def test_evaluation_metrics_are_stored_and_retrievable(client: TestClient) -> None:
+    model_id = train_example_model(client)
     request = {"x": [4, 5], "y": [10, 10]}
 
     response = client.post(f"/models/{model_id}/evaluations", json=request)
@@ -55,8 +52,8 @@ def test_evaluation_metrics_are_stored_and_retrievable() -> None:
     )
 
 
-def test_evaluation_rejects_mismatched_data() -> None:
-    model_id = train_example_model()
+def test_evaluation_rejects_mismatched_data(client: TestClient) -> None:
+    model_id = train_example_model(client)
 
     response = client.post(
         f"/models/{model_id}/evaluations",
@@ -66,7 +63,7 @@ def test_evaluation_rejects_mismatched_data() -> None:
     assert response.status_code == 422
 
 
-def test_evaluation_rejects_unknown_model() -> None:
+def test_evaluation_rejects_unknown_model(client: TestClient) -> None:
     response = client.post(
         "/models/unknown/evaluations",
         json={"x": [4], "y": [9]},
@@ -75,7 +72,7 @@ def test_evaluation_rejects_unknown_model() -> None:
     assert response.status_code == 404
 
 
-def test_evaluation_rejects_model_that_is_not_ready() -> None:
+def test_evaluation_rejects_model_that_is_not_ready(client: TestClient) -> None:
     with patch("surrogate_model_api.routers.training.execute_training"):
         response = client.post(
             "/training-runs",

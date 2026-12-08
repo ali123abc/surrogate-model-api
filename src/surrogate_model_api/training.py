@@ -1,14 +1,19 @@
+from __future__ import annotations
+
 import logging
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from surrogate_model_api.provenance import fingerprint_json
+
+if TYPE_CHECKING:
+    from surrogate_model_api.storage import Store
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +28,7 @@ class TrainingRequest(BaseModel):
     y: list[float] = Field(min_length=2)
 
     @model_validator(mode="after")
-    def validate_training_data(self) -> "TrainingRequest":
+    def validate_training_data(self) -> TrainingRequest:
         if len(self.x) != len(self.y):
             raise ValueError("x and y must contain the same number of values")
         if len(set(self.x)) < 2:
@@ -84,10 +89,6 @@ class ModelInferenceError(Exception):
     pass
 
 
-training_runs: dict[str, TrainingRun] = {}
-models: dict[str, ModelRecord] = {}
-
-
 def fit_linear_model(request: TrainingRequest) -> LinearModel:
     """Fit a one-feature least-squares model: y = slope*x + intercept."""
     mean_x = math.fsum(request.x) / len(request.x)
@@ -105,10 +106,13 @@ def fit_linear_model(request: TrainingRequest) -> LinearModel:
     return LinearModel(slope=slope, intercept=intercept)
 
 
-def execute_training(run_id: str, request: TrainingRequest) -> None:
-    run = training_runs[run_id]
+def execute_training(run_id: str, request: TrainingRequest, store: Store) -> None:
+    run = store.get_training_run(run_id)
+    if run is None:
+        raise LookupError(f"Training run not found: {run_id}")
     run.status = "running"
     run.updated_at = datetime.now(UTC)
+    store.update_training_run(run)
 
     try:
         model = fit_linear_model(request)
@@ -125,6 +129,7 @@ def execute_training(run_id: str, request: TrainingRequest) -> None:
             package_version=version("surrogate-model-api"),
             created_at=datetime.now(UTC),
         )
+        store.create_model(model_record)
     except (ModelTrainingError, ArithmeticError) as error:
         run.status = "failed"
         run.error = (
@@ -133,19 +138,21 @@ def execute_training(run_id: str, request: TrainingRequest) -> None:
             else "Training data caused a numeric overflow"
         )
         run.updated_at = datetime.now(UTC)
+        store.update_training_run(run)
         logger.error("Training run failed", extra={"run_id": run_id, "error": run.error})
         return
     except Exception:
         run.status = "failed"
         run.error = "Training failed due to an unexpected error"
         run.updated_at = datetime.now(UTC)
+        store.update_training_run(run)
         logger.exception("Training run failed unexpectedly", extra={"run_id": run_id})
         return
 
-    models[model_id] = model_record
     run.status = "completed"
     run.model_id = model_id
     run.updated_at = datetime.now(UTC)
+    store.update_training_run(run)
     logger.info(
         "Training run completed",
         extra={"run_id": run_id, "model_id": model_id},

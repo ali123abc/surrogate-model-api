@@ -2,12 +2,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from surrogate_model_api.main import app
 
-client = TestClient(app)
-
-
-def train_example_model() -> str:
+def train_example_model(client: TestClient) -> str:
     response = client.post(
         "/training-runs",
         json={"x": [1, 2, 3], "y": [3, 5, 7]},
@@ -20,8 +16,8 @@ def train_example_model() -> str:
     return status_response.json()["model_id"]
 
 
-def test_predictions_are_deterministic_for_same_inputs() -> None:
-    model_id = train_example_model()
+def test_predictions_are_deterministic_for_same_inputs(client: TestClient) -> None:
+    model_id = train_example_model(client)
     request = {"x": [4, 5]}
 
     first_response = client.post(f"/models/{model_id}/predictions", json=request)
@@ -45,19 +41,19 @@ def test_predictions_are_deterministic_for_same_inputs() -> None:
     assert history_response.json() == first_run
 
 
-def test_unknown_inference_run_returns_not_found() -> None:
+def test_unknown_inference_run_returns_not_found(client: TestClient) -> None:
     response = client.get("/inference-runs/unknown")
 
     assert response.status_code == 404
 
 
-def test_predictions_reject_unknown_model() -> None:
+def test_predictions_reject_unknown_model(client: TestClient) -> None:
     response = client.post("/models/unknown/predictions", json={"x": [4]})
 
     assert response.status_code == 404
 
 
-def test_predictions_reject_model_that_is_not_ready() -> None:
+def test_predictions_reject_model_that_is_not_ready(client: TestClient) -> None:
     with patch("surrogate_model_api.routers.training.execute_training"):
         response = client.post(
             "/training-runs",
@@ -73,7 +69,7 @@ def test_predictions_reject_model_that_is_not_ready() -> None:
     assert prediction_response.status_code == 409
 
 
-def test_completed_run_id_is_not_used_as_model_id() -> None:
+def test_completed_run_id_is_not_used_as_model_id(client: TestClient) -> None:
     response = client.post(
         "/training-runs",
         json={"x": [1, 2, 3], "y": [3, 5, 7]},
@@ -88,8 +84,8 @@ def test_completed_run_id_is_not_used_as_model_id() -> None:
     assert prediction_response.status_code == 404
 
 
-def test_predictions_reject_empty_input() -> None:
-    model_id = train_example_model()
+def test_predictions_reject_empty_input(client: TestClient) -> None:
+    model_id = train_example_model(client)
 
     response = client.post(
         f"/models/{model_id}/predictions",
@@ -99,8 +95,8 @@ def test_predictions_reject_empty_input() -> None:
     assert response.status_code == 422
 
 
-def test_predictions_reject_non_finite_result() -> None:
-    model_id = train_example_model()
+def test_predictions_reject_non_finite_result(client: TestClient) -> None:
+    model_id = train_example_model(client)
 
     response = client.post(
         f"/models/{model_id}/predictions",

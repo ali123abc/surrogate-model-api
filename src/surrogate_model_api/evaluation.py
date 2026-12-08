@@ -80,6 +80,3 @@ def create_evaluation_record(
         sample_count=len(request.x),
         metrics=metrics,
     )
-
-
-evaluations_by_model: dict[str, list[EvaluationRecord]] = {}

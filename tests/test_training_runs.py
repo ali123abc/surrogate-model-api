@@ -3,13 +3,10 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
-from surrogate_model_api.main import app
 from surrogate_model_api.training import TrainingRequest, fit_linear_model
 
-client = TestClient(app)
 
-
-def test_training_run_can_be_submitted_and_retrieved() -> None:
+def test_training_run_can_be_submitted_and_retrieved(client: TestClient) -> None:
     response = client.post(
         "/training-runs",
         json={"x": [1, 2, 3], "y": [3, 5, 7]},
@@ -38,7 +35,7 @@ def test_training_run_can_be_submitted_and_retrieved() -> None:
     assert model["package_version"]
 
 
-def test_same_training_data_has_same_fingerprint() -> None:
+def test_same_training_data_has_same_fingerprint(client: TestClient) -> None:
     model_ids = []
     for _ in range(2):
         response = client.post(
@@ -56,7 +53,7 @@ def test_same_training_data_has_same_fingerprint() -> None:
     assert first_model["training_data_sha256"] == second_model["training_data_sha256"]
 
 
-def test_training_run_rejects_mismatched_data() -> None:
+def test_training_run_rejects_mismatched_data(client: TestClient) -> None:
     response = client.post(
         "/training-runs",
         json={"x": [1, 2, 3], "y": [3, 5]},
@@ -65,7 +62,7 @@ def test_training_run_rejects_mismatched_data() -> None:
     assert response.status_code == 422
 
 
-def test_unexpected_training_error_marks_run_failed() -> None:
+def test_unexpected_training_error_marks_run_failed(client: TestClient) -> None:
     with patch(
         "surrogate_model_api.training.fit_linear_model",
         side_effect=RuntimeError("unexpected failure"),
@@ -86,7 +83,7 @@ def test_unexpected_training_error_marks_run_failed() -> None:
     )
 
 
-def test_unknown_training_run_returns_not_found() -> None:
+def test_unknown_training_run_returns_not_found(client: TestClient) -> None:
     response = client.get("/training-runs/unknown")
 
     assert response.status_code == 404

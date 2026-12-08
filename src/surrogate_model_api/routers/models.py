@@ -1,6 +1,7 @@
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from surrogate_model_api.evaluation import (
@@ -9,18 +10,15 @@ from surrogate_model_api.evaluation import (
     EvaluationRequest,
     calculate_metrics,
     create_evaluation_record,
-    evaluations_by_model,
 )
 from surrogate_model_api.inference import (
     InferenceRunRecord,
     create_inference_run,
-    inference_runs,
 )
+from surrogate_model_api.storage import Store, get_store
 from surrogate_model_api.training import (
     ModelInferenceError,
     ModelRecord,
-    models,
-    training_runs,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,12 +34,12 @@ class InferenceRequest(BaseModel):
     )
 
 
-def get_ready_model(model_id: str) -> ModelRecord:
-    model_record = models.get(model_id)
+def get_ready_model(model_id: str, store: Store) -> ModelRecord:
+    model_record = store.get_model(model_id)
     if model_record is not None:
         return model_record
 
-    run = training_runs.get(model_id)
+    run = store.get_training_run(model_id)
     if run is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -67,8 +65,9 @@ def get_ready_model(model_id: str) -> ModelRecord:
 def create_predictions(
     model_id: str,
     request: InferenceRequest,
+    store: Annotated[Store, Depends(get_store)],
 ) -> InferenceRunRecord:
-    model_record = get_ready_model(model_id)
+    model_record = get_ready_model(model_id, store)
     try:
         predictions = model_record.parameters.predict(request.x)
     except ModelInferenceError as error:
@@ -77,7 +76,7 @@ def create_predictions(
             detail=str(error),
         ) from error
     inference_run = create_inference_run(model_id, request.x, predictions)
-    inference_runs[inference_run.inference_run_id] = inference_run
+    store.create_inference_run(inference_run)
     return inference_run
 
 
@@ -87,8 +86,11 @@ def create_predictions(
     tags=["inference"],
     summary="Get an inference run",
 )
-def get_inference_run(inference_run_id: str) -> InferenceRunRecord:
-    inference_run = inference_runs.get(inference_run_id)
+def get_inference_run(
+    inference_run_id: str,
+    store: Annotated[Store, Depends(get_store)],
+) -> InferenceRunRecord:
+    inference_run = store.get_inference_run(inference_run_id)
     if inference_run is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -103,8 +105,11 @@ def get_inference_run(inference_run_id: str) -> InferenceRunRecord:
     tags=["models"],
     summary="Get model metadata",
 )
-def get_model(model_id: str) -> ModelRecord:
-    return get_ready_model(model_id)
+def get_model(
+    model_id: str,
+    store: Annotated[Store, Depends(get_store)],
+) -> ModelRecord:
+    return get_ready_model(model_id, store)
 
 
 @router.post(
@@ -118,8 +123,9 @@ def create_model_evaluation(
     model_id: str,
     request: EvaluationRequest,
     http_request: Request,
+    store: Annotated[Store, Depends(get_store)],
 ) -> EvaluationRecord:
-    model_record = get_ready_model(model_id)
+    model_record = get_ready_model(model_id, store)
     try:
         predictions = model_record.parameters.predict(request.x)
         metrics = calculate_metrics(request.y, predictions)
@@ -130,7 +136,7 @@ def create_model_evaluation(
         ) from error
 
     evaluation = create_evaluation_record(model_id, request, metrics)
-    evaluations_by_model.setdefault(model_id, []).append(evaluation)
+    store.create_evaluation(evaluation)
     logger.info(
         "Model evaluation completed",
         extra={
@@ -150,6 +156,9 @@ def create_model_evaluation(
     tags=["evaluation"],
     summary="List evaluations for a model",
 )
-def list_model_evaluations(model_id: str) -> list[EvaluationRecord]:
-    get_ready_model(model_id)
-    return evaluations_by_model.get(model_id, [])
+def list_model_evaluations(
+    model_id: str,
+    store: Annotated[Store, Depends(get_store)],
+) -> list[EvaluationRecord]:
+    get_ready_model(model_id, store)
+    return store.list_evaluations(model_id)

@@ -1,11 +1,7 @@
 from fastapi.testclient import TestClient
 
-from surrogate_model_api.main import app
 
-client = TestClient(app)
-
-
-def test_health_check_returns_ok() -> None:
+def test_health_check_returns_ok(client: TestClient) -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
@@ -15,7 +11,7 @@ def test_health_check_returns_ok() -> None:
     assert response.headers["x-request-id"]
 
 
-def test_liveness_and_readiness_are_available() -> None:
+def test_liveness_and_readiness_are_available(client: TestClient) -> None:
     live_response = client.get("/health/live")
     ready_response = client.get("/health/ready")
 

@@ -1,15 +1,16 @@
 import logging
 from datetime import UTC, datetime
+from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 
+from surrogate_model_api.storage import Store, get_store
 from surrogate_model_api.training import (
     TrainingRequest,
     TrainingRun,
     TrainingRunResponse,
     execute_training,
-    training_runs,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ def create_training_run(
     request: TrainingRequest,
     background_tasks: BackgroundTasks,
     http_request: Request,
+    store: Annotated[Store, Depends(get_store)],
 ) -> TrainingRun:
     run_id = str(uuid4())
     now = datetime.now(UTC)
@@ -40,8 +42,8 @@ def create_training_run(
         created_at=now,
         updated_at=now,
     )
-    training_runs[run_id] = run
-    background_tasks.add_task(execute_training, run_id, request)
+    store.create_training_run(run)
+    background_tasks.add_task(execute_training, run_id, request, store)
     logger.info(
         "Training run queued",
         extra={"run_id": run_id, "request_id": http_request.state.request_id},
@@ -56,8 +58,11 @@ def create_training_run(
     summary="Get training run status",
     description="Returns the current run status, or 404 if the run ID is unknown.",
 )
-def get_training_run(run_id: str) -> TrainingRun:
-    run = training_runs.get(run_id)
+def get_training_run(
+    run_id: str,
+    store: Annotated[Store, Depends(get_store)],
+) -> TrainingRun:
+    run = store.get_training_run(run_id)
     if run is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
