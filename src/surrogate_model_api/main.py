@@ -19,6 +19,7 @@ app = FastAPI(
     description="Train, evaluate, and run inference with surrogate models.",
     version="0.1.0",
 )
+app.state.started_at = time.monotonic()
 
 
 @app.middleware("http")

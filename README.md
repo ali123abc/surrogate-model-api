@@ -35,16 +35,20 @@ docker run --rm --name surrogate-model-api -p 8000:8000 surrogate-model-api
 ```
 
 The container runs as a non-root user and has a Docker health check that calls
-`/health`. Open <http://127.0.0.1:8000/docs> to try the API. Stop it with
+`/health/live`. Open <http://127.0.0.1:8000/docs> to try the API. Stop it with
 Ctrl+C.
 
 ## Endpoints
 
-`GET /health` returns `{"status":"ok"}` when the API process is serving requests.
-This is a liveness check only; it does not check dependencies. A readiness check
-will be added if the service gains external dependencies. API requests are
-logged as JSON to standard output with a request ID, status code, and duration.
-The response includes the same ID in its `X-Request-ID` header.
+`GET /health/live` checks that the API process can respond, and
+`GET /health/ready` indicates that it is ready to receive traffic. They return
+the same status today because the service has no external dependencies; `/health`
+remains as a compatibility alias for liveness. Responses include the application
+version and process uptime. These endpoints are for health checks, not job
+monitoring: production monitoring should track job age and failures separately.
+API requests are logged as JSON to standard output with a request ID, status
+code, and duration. The response includes the same ID in its `X-Request-ID`
+header.
 
 ### Submit and monitor training
 
