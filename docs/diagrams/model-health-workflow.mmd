@@ -1,0 +1,18 @@
+%%{init: {"theme":"base","themeVariables":{"background":"#ffffff","primaryColor":"#eff6ff","primaryTextColor":"#172033","primaryBorderColor":"#475569","lineColor":"#475569","secondaryColor":"#ecfdf5","tertiaryColor":"#fff7ed"}}}%%
+flowchart TD
+    TrainingData[("Versioned training data")] --> Train["Train model"]
+    Train --> Model["Model version"]
+    TrainingData --> Baseline["Store compact feature baseline with model version"]
+    Baseline --> Metadata[("RDS model metadata")]
+
+    Request["Inference requests"] --> Aggregate["Aggregate feature distribution by time window"]
+    Aggregate --> Drift["Compare with training baseline"]
+    Metadata --> Drift
+    Drift -->|sustained shift and minimum sample count| Alarm["CloudWatch alarm"]
+
+    Holdout[("Versioned holdout dataset in S3")] --> Evaluate["Offline evaluation"]
+    Model --> Evaluate
+    Evaluate -->|MAE, RMSE, dataset version and hash| History[("RDS evaluation history")]
+    Evaluate --> QualityCheck["Check use-case threshold"]
+    QualityCheck -->|threshold breached| Alarm
+    Alarm --> Review["Human review"]
