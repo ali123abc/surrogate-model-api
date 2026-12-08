@@ -156,13 +156,13 @@ Invoke-RestMethod `
   making this fast operation asynchronous. If predictions took a long time or
   used large datasets, the API could return a run ID first and process them in
   the background, like training.
-- **Health checks and logs:** `/health` checks that the API can respond. There
-  are no databases or other services to check yet. If those are added, a
-  separate readiness check can report whether the API is ready to handle
-  requests. The API writes JSON request logs with request IDs to standard
-  output. A deployed service would collect those logs centrally and add
-  metrics (such as request counts and response times) and tracing (following a
-  request across services).
+- **Health checks and logs:** `/health/live` checks that the process can respond;
+  `/health/ready` currently returns the same status because there are no
+  external dependencies. `/health` remains a compatibility alias for liveness.
+  Responses include version and uptime. The API writes JSON request logs with
+  request IDs to standard output. A deployed service would collect those logs
+  centrally and add metrics (such as request counts and response times) and
+  tracing (following a request across services).
 
 ## Tests
 
