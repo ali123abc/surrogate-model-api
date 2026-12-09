@@ -2,10 +2,7 @@
 
 ## Purpose and scope
 
-The brief asks how the service could scale as the user base grows, but gives no
-traffic, job-size, or latency targets. This spike describes a measured,
-incremental approach rather than promising a particular capacity. It focuses on
-the selected growth pressures: more training work, larger datasets, and
+This spike describes a measured, incremental approach rather than promising a particular capacity. It focuses on the selected growth pressures: more training work, larger datasets, and
 multiple tenants.
 
 This complements the [IaC spike](./iac-deployment.md), which proposes AWS
